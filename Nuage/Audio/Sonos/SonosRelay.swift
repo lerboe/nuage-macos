@@ -19,6 +19,9 @@ enum SonosSource: Sendable {
     /// can't be seeked, so the URL takes the position to start from.
     case relay(mimeType: String, duration: TimeInterval, url: @Sendable (TimeInterval) -> URL)
 
+    /// The speaker streams the track through a music service linked in the Sonos app.
+    case musicService(uri: URL, metadata: String)
+
 }
 
 /// A small HTTP server that serves HLS streams to Sonos speakers, which can't play them.

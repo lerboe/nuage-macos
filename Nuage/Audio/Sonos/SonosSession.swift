@@ -105,34 +105,130 @@ final class SonosSession {
         switch currentSource {
         case .file(let url)?:
             positionOffset = 0
-            start(url, mimeType: "audio/mpeg", seekingTo: position)
+            start(url, metadata: metadata(for: url, mimeType: "audio/mpeg"), seekingTo: position)
         case let .relay(mimeType, duration, url)?:
             positionOffset = position
             streamDuration = duration
-            start(url(position), mimeType: mimeType, seekingTo: nil)
+            let uri = url(position)
+            start(uri, metadata: metadata(for: uri, mimeType: mimeType), seekingTo: nil)
+        case let .musicService(uri, metadata)?:
+            positionOffset = 0
+            startFromQueue(uri, metadata: metadata, seekingTo: position)
         case nil:
             break
         }
     }
 
-    private func start(_ url: URL, mimeType: String, seekingTo position: TimeInterval?) {
-        guard let info = currentTrack else { return }
+    private func metadata(for uri: URL, mimeType: String) -> String {
+        guard let info = currentTrack else { return "" }
 
+        return SonosClient.metadata(title: info.title,
+                                    artist: info.artist,
+                                    artworkURL: info.artworkURL,
+                                    duration: info.duration,
+                                    uri: uri,
+                                    mimeType: mimeType)
+    }
+
+    private func start(_ url: URL, metadata: String, seekingTo position: TimeInterval?) {
         currentURI = url
         didStartCurrentTrack = false
 
-        let metadata = SonosClient.metadata(title: info.title,
-                                            artist: info.artist,
-                                            artworkURL: info.artworkURL,
-                                            duration: info.duration,
-                                            uri: url,
-                                            mimeType: mimeType)
         perform("load") { client in
             try await client.setTransportURI(url, metadata: metadata)
             try await client.play()
             if let position = position, position >= 1 {
                 try await client.seek(to: position)
             }
+        }
+    }
+
+    private func startFromQueue(_ uri: URL, metadata: String, seekingTo position: TimeInterval) {
+        currentURI = uri
+        didStartCurrentTrack = false
+
+        let coordinatorID = group.id
+        perform("loadFromQueue") { client in
+            try await client.replaceQueue(with: uri, metadata: metadata, coordinatorID: coordinatorID)
+            try await client.play()
+            if position >= 1 {
+                try await client.seek(to: position)
+            }
+        }
+    }
+
+    // MARK: - Music Services
+
+    /// The SoundCloud account linked in the Sonos app, looked up once per session.
+    private var soundCloudAccountTask: Task<SonosMusicServiceAccount?, Never>?
+    /// The direct playback is given up after repeated failures, e.g. if the account was guessed wrong.
+    private var musicServiceFailures = 0
+
+    func soundCloudAccount() async -> SonosMusicServiceAccount? {
+        guard musicServiceFailures < 2 else { return nil }
+
+        if soundCloudAccountTask == nil {
+            let client = client
+            soundCloudAccountTask = Task {
+                do {
+                    return try await client.soundCloudAccount()
+                }
+                catch {
+                    print("Failed to look up the Sonos SoundCloud account: \(error)")
+                    return nil
+                }
+            }
+        }
+
+        return await soundCloudAccountTask?.value
+    }
+
+    /// Plays a track through a music service linked in the Sonos app and waits until the speaker plays it.
+    /// Returns false if the speaker can't play it, the track should then be played from another source.
+    func loadFromMusicService(trackID: String, info: TrackInfo, uri: URL, metadata: String, at position: TimeInterval) async -> Bool {
+        currentTrackID = trackID
+        currentTrack = info
+        currentSource = .musicService(uri: uri, metadata: metadata)
+        currentURI = uri
+        wantsPlayback = true
+        pendingRestartPosition = nil
+        didStartCurrentTrack = false
+        lastPosition = position
+        positionOffset = 0
+        streamDuration = 0
+
+        let coordinatorID = group.id
+        do {
+            try await performAndWait("loadFromMusicService") { client in
+                try await client.replaceQueue(with: uri, metadata: metadata, coordinatorID: coordinatorID)
+                try await client.play()
+
+                // The speaker might only notice that it can't play the track while loading it
+                for _ in 0..<20 {
+                    try await Task.sleep(for: .milliseconds(500))
+                    switch try await client.transportState() {
+                    case .playing?:
+                        if position >= 1 {
+                            try await client.seek(to: position)
+                        }
+                        return
+                    case .stopped?, .noMedia?:
+                        throw HLSError("The speaker stopped while loading the track")
+                    default:
+                        continue
+                    }
+                }
+                throw HLSError("The speaker didn't start playing the track")
+            }
+
+            musicServiceFailures = 0
+            print("Playing through the Sonos SoundCloud service")
+            return true
+        }
+        catch {
+            musicServiceFailures += 1
+            print("Sonos can't play the track through its SoundCloud service: \(error)")
+            return false
         }
     }
 
@@ -166,11 +262,6 @@ final class SonosSession {
     func seek(to position: TimeInterval) {
         lastPosition = position
 
-        var isRelayed = false
-        if case .relay? = currentSource {
-            isRelayed = true
-        }
-
         // A track that has to be restarted anyway just starts at the new position
         if pendingRestartPosition != nil || (isRelayed && !wantsPlayback) {
             pendingRestartPosition = position
@@ -194,6 +285,25 @@ final class SonosSession {
             self?.requestedVolume = nil
             try await client.setGroupVolume(volume)
         }
+    }
+
+    /// Like `perform`, but returns once the command ran and throws its error.
+    private func performAndWait(_ name: String, command: @escaping @MainActor (SonosClient) async throws -> ()) async throws {
+        let previousCommand = lastCommand
+        let client = client
+        pendingCommands += 1
+        commandGeneration += 1
+
+        let task = Task {
+            await previousCommand?.value
+            try await command(client)
+        }
+        lastCommand = Task { [weak self] in
+            _ = await task.result
+            self?.pendingCommands -= 1
+        }
+
+        try await task.value
     }
 
     private func perform(_ name: String, command: @escaping @MainActor (SonosClient) async throws -> ()) {
@@ -260,7 +370,7 @@ final class SonosSession {
         guard !Task.isCancelled, pendingCommands == 0, generation == commandGeneration else { return }
 
         // The speaker might report the URI in a slightly different form, so only the path is compared
-        let isPlayingCurrentTrack = currentURI.map { currentInfo.trackURI.contains($0.path) || currentInfo.trackURI == $0.absoluteString } ?? false
+        let isPlayingCurrentTrack = currentURI.map { isSameTrack(currentInfo.trackURI, as: $0) } ?? false
 
         if didStartCurrentTrack && !isPlayingCurrentTrack && !currentInfo.trackURI.isEmpty {
             // Another app took over the speakers
@@ -300,7 +410,7 @@ final class SonosSession {
         if isPlayingCurrentTrack && pendingRestartPosition == nil && currentState != .stopped {
             lastPosition = position
             // Files report their length, relayed streams know it from their playlist
-            if currentInfo.duration > 0, case .file? = currentSource {
+            if currentInfo.duration > 0, !isRelayed {
                 streamDuration = currentInfo.duration
             }
             if case .relay? = currentSource, let uri = currentURI {
@@ -311,6 +421,25 @@ final class SonosSession {
         onEvent?(.status(isPlaying: isPlaying,
                          position: isPlayingCurrentTrack ? position : nil,
                          volume: Float(currentVolume) / 100))
+    }
+
+
+    private var isRelayed: Bool {
+        if case .relay? = currentSource {
+            return true
+        }
+        return false
+    }
+
+    /// The speaker might report the URI in a slightly different form, so only its path is compared.
+    /// Music service URIs like `x-sonos-http:track%3a123.mp3?…` are compared in their encoded form.
+    private func isSameTrack(_ trackURI: String, as uri: URL) -> Bool {
+        if trackURI == uri.absoluteString {
+            return true
+        }
+
+        let path = URLComponents(url: uri, resolvingAgainstBaseURL: false)?.percentEncodedPath ?? uri.path
+        return !path.isEmpty && trackURI.range(of: path, options: .caseInsensitive) != nil
     }
 
 }

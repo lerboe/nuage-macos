@@ -321,6 +321,24 @@ final class StreamPlayer {
         streamTask?.cancel()
         streamTask = Task { [weak self] in
             do {
+                // If SoundCloud is linked in the Sonos app, the speaker streams the track itself without this Mac
+                if let account = await session.soundCloudAccount(),
+                   let uri = account.trackURI(forTrackID: track.id) {
+                    guard !Task.isCancelled, self?.sonosSession === session else { return }
+
+                    let info = StreamPlayer.sonosInfo(for: track)
+                    let metadata = account.metadata(forTrackID: track.id, title: info.title, artist: info.artist, artworkURL: info.artworkURL)
+                    if await session.loadFromMusicService(trackID: track.id, info: info, uri: uri, metadata: metadata, at: position) {
+                        guard let self = self, !Task.isCancelled, self.sonosSession === session else { return }
+
+                        let uriPath = URLComponents(url: uri, resolvingAgainstBaseURL: false)?.percentEncodedPath ?? ""
+                        self.remember(SonosPlayback(trackID: track.id, uriPath: uriPath, isRelayed: false), of: track, on: session.group)
+                        self.updateNowPlayingInfo()
+                        return
+                    }
+                    guard !Task.isCancelled, self?.sonosSession === session else { return }
+                }
+
                 // The URL is resolved right before playing since it expires
                 let url = try await track.audioFileURL()
 
@@ -419,10 +437,10 @@ final class StreamPlayer {
             return (playback.trackID, playback.isRelayed)
         }
 
-        // The Sonos SoundCloud service (sid 160) plays URIs like `x-sonos-http:track%3a123456.mp3?sid=160`
+        // The Sonos SoundCloud service (sid 160) plays URIs like `x-sonosapi-hls-static:track-%3esoundcloud%3atracks%3a123456?sid=160`
         guard uri.contains("sid=160"),
-              let range = uri.range(of: #"track%3a(\d+)"#, options: [.regularExpression, .caseInsensitive]) else { return nil }
-        return (String(uri[range].dropFirst("track%3a".count)), false)
+              let range = uri.range(of: #"tracks?%3a\d+"#, options: [.regularExpression, .caseInsensitive]) else { return nil }
+        return (String(uri[range].drop { !$0.isNumber }), false)
     }
 
     /// Continues showing `track`, which the speakers of `group` play from `uri` at `position`.
