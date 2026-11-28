@@ -26,6 +26,8 @@ struct PlayerView: View {
     
     @Environment(StreamPlayer.self) private var player
     
+    private let height: CGFloat = 60
+    
     var body: some View {
         ZStack {
             let url = player.currentStream?.artworkURL ?? player.currentStream?.user.avatarURL
@@ -61,7 +63,7 @@ struct PlayerView: View {
             .padding(.horizontal, 8)
             .background(.thinMaterial)
         }
-        .frame(height: 60)
+        .frame(height: height)
     }
     
     @ViewBuilder private func artwork() -> some View {
@@ -99,7 +101,7 @@ struct PlayerView: View {
             Text(format(time: duration))
                 .font(font)
                 .frame(width: 70, alignment: .leading)
-        })
+        }, knobHeight: height/2)
         .id(player.currentStream?.waveformURL)
     }
     

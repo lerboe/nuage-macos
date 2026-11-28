@@ -21,8 +21,7 @@ struct WaveformSlider<Value : BinaryFloatingPoint, MinValueLabel: View, MaxValue
     private var minValueLabel: (Value) -> MinValueLabel
     private var maxValueLabel: (Value) -> MaxValueLabel
     
-    private var knobColor: Color?
-    private var knobBorderColor: Color
+    private var knobHeight: CGFloat?
     private var waveformForegroundColor: Color
     private var waveformBackgroundColor: Color
     
@@ -35,14 +34,16 @@ struct WaveformSlider<Value : BinaryFloatingPoint, MinValueLabel: View, MaxValue
     }
     
     @ViewBuilder private func slider() -> some View {
-        let knobDiameter: CGFloat = 13
+        let knobWidth: CGFloat = 2
+        // Widens the area in which the knob shows the resize pointer since the line itself is hard to hit
+        let knobHoverInset: CGFloat = 3
         
         GeometryReader { geometry in
             let currentValue = updatingValue ?? value
             let rangeWidth = range.upperBound - range.lowerBound
             let relativeValue = rangeWidth > 0 ? CGFloat((currentValue - range.lowerBound)/rangeWidth) : CGFloat(0)
             let barValue = geometry.size.width * relativeValue
-            let knobValue = geometry.size.width * relativeValue - knobDiameter/2.0
+            let knobValue = geometry.size.width * relativeValue - knobWidth/2.0
             
             let drag = DragGesture(minimumDistance: 0, coordinateSpace: .local).onChanged { gesture in
                 guard geometry.size.width > 0 else { return }
@@ -73,34 +74,41 @@ struct WaveformSlider<Value : BinaryFloatingPoint, MinValueLabel: View, MaxValue
                     .mask(WaveformView(url: url))
                     
                     knob()
-                        .frame(width: knobDiameter, height: knobDiameter)
-                        .offset(x: knobValue)
+                        .frame(width: knobWidth, height: knobHeight ?? geometry.size.height)
+                        .padding(.horizontal, knobHoverInset)
+                        .contentShape(Rectangle())
+                        .pointerStyle(.columnResize)
+                        .offset(x: knobValue - knobHoverInset)
                 }
-            }.gesture(drag)
+            }
+            .gesture(drag)
+            .onChange(of: highlighted) { _, highlighted in
+                // `pointerStyle(_:)` isn't reevaluated while the mouse button is down,
+                // so set the cursor for the whole drag, even outside the slider's bounds.
+                if highlighted {
+                    NSCursor.columnResize.push()
+                }
+                else {
+                    NSCursor.pop()
+                }
+            }
         }
     }
     
+    /// Matches the borderless buttons next to the slider, which highlight in the primary color while pressed.
     @ViewBuilder private func knob() -> some View {
-        let knob = Circle()
-            .strokeBorder(knobBorderColor, lineWidth: 1)
-
-        if let knobColor = knobColor {
-            knob.background(Circle().foregroundColor(knobColor))
-        }
-        else {
-            knob.background(.ultraThinMaterial, in: Circle())
-        }
+        Rectangle()
+            .foregroundStyle(highlighted ? .primary : .secondary)
     }
     
-    init(url: URL?, value: Binding<Value>, in range: ClosedRange<Value>, @ViewBuilder minValueLabel: @escaping (Value) -> MinValueLabel, @ViewBuilder maxValueLabel: @escaping (Value) -> MaxValueLabel, knobColor: Color? = nil, knobBorderColor: Color? = nil, waveformForegroundColor: Color? = nil, waveformBackgroundColor: Color? = nil) {
+    init(url: URL?, value: Binding<Value>, in range: ClosedRange<Value>, @ViewBuilder minValueLabel: @escaping (Value) -> MinValueLabel, @ViewBuilder maxValueLabel: @escaping (Value) -> MaxValueLabel, knobHeight: CGFloat? = nil, waveformForegroundColor: Color? = nil, waveformBackgroundColor: Color? = nil) {
         self.url = url
         self._value = value
         self.range = range
         self.minValueLabel = minValueLabel
         self.maxValueLabel = maxValueLabel
         
-        self.knobColor = knobColor
-        self.knobBorderColor = knobBorderColor ?? .primary.opacity(0.4)
+        self.knobHeight = knobHeight
         self.waveformForegroundColor = waveformForegroundColor ?? .primary
         self.waveformBackgroundColor = waveformBackgroundColor ?? .primary.opacity(0.2)
     }
