@@ -228,7 +228,6 @@ struct PlayerView: View {
                         .foregroundColor(.secondary)
                 }
             }
-            Divider()
         }
     }
     
