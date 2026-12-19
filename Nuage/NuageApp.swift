@@ -133,6 +133,8 @@ extension EnvironmentValues {
 final class MenuCommands {
     
     private(set) var searchRequests = 0
+    /// Shared by the View menu and the sidebar's toolbar button.
+    var isSidebarVisible = true
     
     func requestSearch() {
         searchRequests += 1
@@ -239,6 +241,10 @@ struct NuageApp: App {
                 .keyboardShortcut("f", modifiers: .command)
         }
         CommandGroup(before: .toolbar) {
+            // No keyboard shortcut, so that the sidebar isn't hidden by accident
+            Button(menuCommands.isSidebarVisible ? "Hide Sidebar" : "Show Sidebar") {
+                menuCommands.isSidebarVisible.toggle()
+            }
             Menu("Playlists") {
                 Toggle("Show Created", isOn: $showCreatedPlaylists)
                 Toggle("Show Liked", isOn: $showLikedPlaylists)
