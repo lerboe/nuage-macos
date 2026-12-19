@@ -143,6 +143,7 @@ final class MenuCommands {
 @main
 struct NuageApp: App {
     
+    @NSApplicationDelegateAdaptor private var appDelegate: AppDelegate
     @State private var player = StreamPlayer()
     @State private var sonosBrowser = SonosBrowser()
     @State private var library = Library()
@@ -200,6 +201,22 @@ struct NuageApp: App {
                 }
                 else {
                     sonosBrowser.stop()
+                }
+            }
+            .task(id: loggedIn) {
+                appDelegate.player = player
+                guard loggedIn else { return }
+                do {
+                    let history = try await SoundCloud.shared.get(.history(), limit: AppDelegate.recentTracksCount)
+                    appDelegate.recentTracks = history.collection.map(\.track)
+                }
+                catch {
+                    print("Failed to load the recently played tracks: \(error)")
+                }
+            }
+            .onChange(of: player.currentStream) { _, track in
+                if let track {
+                    appDelegate.didPlay(track)
                 }
             }
             // Shows what the speakers are playing, which might have been started before Nuage was quit.
