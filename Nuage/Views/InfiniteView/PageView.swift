@@ -28,12 +28,13 @@ struct PageView<Element: Decodable&Identifiable, ContentView: View>: View {
     private var content: ([Element], @escaping () -> ()) -> ContentView
 
     @Environment(\.search) private var search: Search?
+    @Environment(\.header) private var header: AnyView?
 
     var body: some View {
         Group {
             if pages != nil {
                 // While searching, the content still shows the search results
-                if elements.isEmpty && search == nil {
+                if elements.isEmpty && search == nil && header == nil {
                     Text("Empty")
                         .font(.title2)
                         .foregroundColor(.secondary)

@@ -88,6 +88,13 @@ struct TrackDetail: View {
                             }
                         }
                     }
+                    if track.commentCount > 0 {
+                        Text("^[\(track.commentCount) comment](inflect: true)")
+                            .font(.headline)
+                            .padding(.top, 16)
+                            .padding(.bottom, 8)
+                        Divider()
+                    }
                 }
         }
         .toolbar {

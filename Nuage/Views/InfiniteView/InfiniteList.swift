@@ -22,7 +22,7 @@ struct InfiniteList<Element: Decodable&Identifiable&Filterable&Hashable, Row: Vi
     private var source: InfiniteSource<Element>
     private var row: (Element) -> Row
     
-    @Environment(\.header) private var header: AnyView
+    @Environment(\.header) private var header: AnyView?
     @Environment(\.search) private var search: Search?
     
     var body: some View {
@@ -118,13 +118,14 @@ extension View {
 
 struct HeaderKey: EnvironmentKey {
     
-    static let defaultValue = AnyView(EmptyView())
+    static let defaultValue: AnyView? = nil
     
 }
 
 extension EnvironmentValues {
     
-    var header: AnyView {
+    /// Shown above the elements, and instead of the empty state when there are none.
+    var header: AnyView? {
         get { self[HeaderKey.self] }
         set { self[HeaderKey.self] = newValue }
     }

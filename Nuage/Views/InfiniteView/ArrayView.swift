@@ -33,12 +33,13 @@ struct ArrayView<ID: Equatable, Element: Decodable&Identifiable, ContentView: Vi
     private var content: ([Element], @escaping () -> ()) -> ContentView
 
     @Environment(\.search) private var search: Search?
+    @Environment(\.header) private var header: AnyView?
 
     var body: some View {
         Group {
             let isEmpty = ids?.isEmpty ?? false
             // While searching, the content still shows the search results
-            if isEmpty && search == nil {
+            if isEmpty && search == nil && header == nil {
                 Text("Empty")
                     .font(.title2)
                     .foregroundColor(.secondary)
