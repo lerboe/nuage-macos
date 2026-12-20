@@ -234,6 +234,10 @@ struct NuageApp: App {
     }
     
     @CommandsBuilder private func commands() -> some Commands {
+        CommandGroup(after: .appSettings) {
+            Button("Log Out", action: logOut)
+                .disabled(!loggedIn)
+        }
         CommandGroup(after: .textEditing) {
             Button("Search", action: menuCommands.requestSearch)
                 .keyboardShortcut("f", modifiers: .command)
@@ -340,12 +344,24 @@ struct NuageApp: App {
             }
             else {
                 // Expired, or no expiry date to check against
-                Keychain.set(nil, forKey: accessTokenKey)
-                defaults.removeObject(forKey: accessTokenExpiryDateKey)
-                Library.forgetUser()
+                Self.forgetLogin()
             }
         }
         _loggedIn = State(initialValue: loggedIn)
+    }
+    
+    private static func forgetLogin() {
+        Keychain.set(nil, forKey: accessTokenKey)
+        UserDefaults.standard.removeObject(forKey: accessTokenExpiryDateKey)
+        Library.forgetUser()
+    }
+    
+    /// SoundCloud can revoke a session before its expiry date, so the user needs a way to log in again.
+    private func logOut() {
+        player.reset()
+        Self.forgetLogin()
+        SoundCloud.shared.accessToken = nil
+        loggedIn = false
     }
     
 }
