@@ -11,6 +11,7 @@ struct Artwork: View {
     
     private var url: URL?
     private var isPlaying: Bool
+    private var playButtonSize: CGFloat
     @State private var showingPlayButton = false
     private var onPlay: () -> ()
     
@@ -23,9 +24,9 @@ struct Artwork: View {
                     Image(systemName: isPlaying ? "pause.fill" : "play.fill")
                         .resizable()
                         // Centers the triangle optically
-                        .offset(x: isPlaying ? 0 : 2)
-                        .padding(12.5)
-                        .frame(width: 50, height: 50)
+                        .offset(x: isPlaying ? 0 : playButtonSize / 25)
+                        .padding(playButtonSize / 4)
+                        .frame(width: playButtonSize, height: playButtonSize)
 
                 }
                 .buttonStyle(.borderless)
@@ -38,9 +39,10 @@ struct Artwork: View {
         }
     }
     
-    init(url: URL?, isPlaying: Bool = false, onPlay: @escaping () -> ()) {
+    init(url: URL?, isPlaying: Bool = false, playButtonSize: CGFloat = 50, onPlay: @escaping () -> ()) {
         self.url = url
         self.isPlaying = isPlaying
+        self.playButtonSize = playButtonSize
         self.onPlay = onPlay
     }
     
