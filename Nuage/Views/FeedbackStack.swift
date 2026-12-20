@@ -90,14 +90,10 @@ struct FeedbackStack<T: SoundCloudIdentifiable>: View {
             }
         }
         else {
-            Grid {
-                GridRow {
-                    likeButton()
-                    repostButton()
-                }
-                GridRow {
-                    shareButton()
-                }
+            // Only used in the player bar, which has no share button
+            VStack {
+                likeButton()
+                repostButton()
             }
         }
     }
@@ -123,14 +119,8 @@ struct FeedbackStack<T: SoundCloudIdentifiable>: View {
     }
     
     @ViewBuilder private func shareButton() -> some View {
-        let icon = Image(systemName: "square.and.arrow.up")
         if let url = permalinkURL {
-            ShareLink(item: url) { icon }
-                .buttonStyle(.borderless)
-        }
-        else {
-            Button(action: {}) { icon }
-                .disabled(true)
+            ShareLink(item: url) { Image(systemName: "square.and.arrow.up") }
                 .buttonStyle(.borderless)
         }
     }
