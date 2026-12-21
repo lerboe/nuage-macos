@@ -13,6 +13,13 @@ struct FeedbackStack<T: SoundCloudIdentifiable>: View {
     private var item: T?
     private var horizontal: Bool
     
+    private var permalinkURL: URL? {
+        if let track = item as? Track {
+            return track.permalinkURL
+        }
+        return (item as? (any Playlist))?.permalinkURL
+    }
+    
     private var isLiked: Bool {
         if let track = item as? Track {
             return likes.contains(track)
@@ -76,21 +83,31 @@ struct FeedbackStack<T: SoundCloudIdentifiable>: View {
     
     var body: some View {
         if horizontal {
-            HStack(content: content)
+            HStack {
+                likeButton()
+                repostButton()
+                shareButton()
+            }
         }
         else {
-            VStack(content: content)
+            // Only used in the player bar, which has no share button
+            VStack {
+                likeButton()
+                repostButton()
+            }
         }
     }
     
-    @ViewBuilder private func content() -> some View {
+    @ViewBuilder private func likeButton() -> some View {
         Button(action: toggleLike) {
             let name = isLiked ? "heart.fill" : "heart"
             Image(systemName: name)
         }
         .disabled(item == nil)
         .buttonStyle(.borderless)
-
+    }
+    
+    @ViewBuilder private func repostButton() -> some View {
         if let isRepost = isRepost {
             Button(action: toggleRepost) {
                 let name = isRepost ? "arrow.triangle.2.circlepath.circle.fill" : "arrow.triangle.2.circlepath.circle"
@@ -98,6 +115,13 @@ struct FeedbackStack<T: SoundCloudIdentifiable>: View {
             }
             .disabled(item == nil)
             .buttonStyle(.borderless)
+        }
+    }
+    
+    @ViewBuilder private func shareButton() -> some View {
+        if let url = permalinkURL {
+            ShareLink(item: url) { Image(systemName: "square.and.arrow.up") }
+                .buttonStyle(.borderless)
         }
     }
     
