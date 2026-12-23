@@ -5,10 +5,23 @@
         "color-space" : "srgb",
         "components" : {
           "alpha" : "1.000",
-          "blue" : "45",
-          "green" : "87",
-          "red" : "255"
+          "blue" : "147",
+          "green" : "142",
+          "red" : "142"
         }
+      },
+      "idiom" : "universal"
+    },
+    {
+      "appearances" : [
+        {
+          "appearance" : "luminosity",
+          "value" : "dark"
+        }
+      ],
+      "color" : {
+        "platform" : "osx",
+        "reference" : "controlColor"
       },
       "idiom" : "universal"
     }

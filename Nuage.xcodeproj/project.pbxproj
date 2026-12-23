@@ -46,6 +46,7 @@
 		49A99D7A2A7454EE001B8BCB /* Navigation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 49A99D792A7454EE001B8BCB /* Navigation.swift */; };
 		49AA00022AAA00022AAA0002 /* Keychain.swift in Sources */ = {isa = PBXBuildFile; fileRef = 49AA00012AAA00012AAA0001 /* Keychain.swift */; };
 		49B154C525C4685D00CE9511 /* URLImage in Frameworks */ = {isa = PBXBuildFile; productRef = 49B154C425C4685D00CE9511 /* URLImage */; };
+		49D0C01A2F1B00A100C0FFEE /* DominantColors in Frameworks */ = {isa = PBXBuildFile; productRef = 49D0C01B2F1B00A100C0FFEE /* DominantColors */; };
 		49D0E7F72A7A4B7500F2351C /* PlaybackContext.swift in Sources */ = {isa = PBXBuildFile; fileRef = 49D0E7F62A7A4B7500F2351C /* PlaybackContext.swift */; };
 		49D761E32A7A7E6D00735848 /* URLDetail.swift in Sources */ = {isa = PBXBuildFile; fileRef = 49D761E22A7A7E6D00735848 /* URLDetail.swift */; };
 		49E6259D25BE1E7E005BEF8C /* WebView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 49E6259C25BE1E7E005BEF8C /* WebView.swift */; };
@@ -127,6 +128,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				498286F825969AE800147DBE /* Introspect in Frameworks */,
+				49D0C01A2F1B00A100C0FFEE /* DominantColors in Frameworks */,
 				49328ECF25C4B71500A2A34D /* SoundCloud in Frameworks */,
 				49B154C525C4685D00CE9511 /* URLImage in Frameworks */,
 				4980FD4025CD704E004640D5 /* GridStack in Frameworks */,
@@ -320,6 +322,7 @@
 				49B154C425C4685D00CE9511 /* URLImage */,
 				49328ECE25C4B71500A2A34D /* SoundCloud */,
 				4980FD3F25CD704E004640D5 /* GridStack */,
+				49D0C01B2F1B00A100C0FFEE /* DominantColors */,
 			);
 			productName = Nuage;
 			productReference = 4969F3C5257CFA7F0048E29B /* Nuage.app */;
@@ -356,6 +359,7 @@
 				498286F625969AE800147DBE /* XCRemoteSwiftPackageReference "SwiftUI-Introspect" */,
 				49B154C325C4685D00CE9511 /* XCRemoteSwiftPackageReference "url-image" */,
 				4980FD3E25CD704E004640D5 /* XCRemoteSwiftPackageReference "GridStack" */,
+				49D0C01C2F1B00A100C0FFEE /* XCRemoteSwiftPackageReference "DominantColors" */,
 			);
 			productRefGroup = 4969F3C6257CFA7F0048E29B /* Products */;
 			projectDirPath = "";
@@ -714,6 +718,14 @@
 /* End XCConfigurationList section */
 
 /* Begin XCRemoteSwiftPackageReference section */
+		49D0C01C2F1B00A100C0FFEE /* XCRemoteSwiftPackageReference "DominantColors" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/DenDmitriev/DominantColors";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 1.3.0;
+			};
+		};
 		4980FD3E25CD704E004640D5 /* XCRemoteSwiftPackageReference "GridStack" */ = {
 			isa = XCRemoteSwiftPackageReference;
 			repositoryURL = "https://github.com/pietropizzi/GridStack";
@@ -741,6 +753,11 @@
 /* End XCRemoteSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
+		49D0C01B2F1B00A100C0FFEE /* DominantColors */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 49D0C01C2F1B00A100C0FFEE /* XCRemoteSwiftPackageReference "DominantColors" */;
+			productName = DominantColors;
+		};
 		49328ECA25C4B70F00A2A34D /* SoundCloud */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = SoundCloud;

@@ -13,13 +13,17 @@ struct TrackRow: View {
     var track: Track
     
     @Environment(\.onPlay) private var onPlay: () -> ()
+    @Environment(StreamPlayer.self) private var player
     
     var body: some View {
         let duration = format(time: track.duration)
+        let isCurrent = player.currentStream == track
         
         HStack(alignment: .top, spacing: 10) {
             VStack(alignment: .leading) {
-                Artwork(url: track.artworkURL ?? track.user.avatarURL, onPlay: onPlay)
+                // The current track is paused and resumed instead of restarted
+                Artwork(url: track.artworkURL ?? track.user.avatarURL, isPlaying: isCurrent && player.isPlaying,
+                        onPlay: isCurrent ? player.togglePlayback : onPlay)
                     .frame(width: 100, height: 100)
                 FeedbackStack(for: track)
             }

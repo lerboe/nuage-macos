@@ -133,6 +133,8 @@ extension EnvironmentValues {
 final class MenuCommands {
     
     private(set) var searchRequests = 0
+    /// Shared by the View menu and the sidebar's toolbar button.
+    var isSidebarVisible = true
     
     func requestSearch() {
         searchRequests += 1
@@ -234,11 +236,19 @@ struct NuageApp: App {
     }
     
     @CommandsBuilder private func commands() -> some Commands {
+        CommandGroup(after: .appSettings) {
+            Button("Log Out", action: logOut)
+                .disabled(!loggedIn)
+        }
         CommandGroup(after: .textEditing) {
             Button("Search", action: menuCommands.requestSearch)
                 .keyboardShortcut("f", modifiers: .command)
         }
         CommandGroup(before: .toolbar) {
+            // No keyboard shortcut, so that the sidebar isn't hidden by accident
+            Button(menuCommands.isSidebarVisible ? "Hide Sidebar" : "Show Sidebar") {
+                menuCommands.isSidebarVisible.toggle()
+            }
             Menu("Playlists") {
                 Toggle("Show Created", isOn: $showCreatedPlaylists)
                 Toggle("Show Liked", isOn: $showLikedPlaylists)
@@ -340,12 +350,24 @@ struct NuageApp: App {
             }
             else {
                 // Expired, or no expiry date to check against
-                Keychain.set(nil, forKey: accessTokenKey)
-                defaults.removeObject(forKey: accessTokenExpiryDateKey)
-                Library.forgetUser()
+                Self.forgetLogin()
             }
         }
         _loggedIn = State(initialValue: loggedIn)
+    }
+    
+    private static func forgetLogin() {
+        Keychain.set(nil, forKey: accessTokenKey)
+        UserDefaults.standard.removeObject(forKey: accessTokenExpiryDateKey)
+        Library.forgetUser()
+    }
+    
+    /// SoundCloud can revoke a session before its expiry date, so the user needs a way to log in again.
+    private func logOut() {
+        player.reset()
+        Self.forgetLogin()
+        SoundCloud.shared.accessToken = nil
+        loggedIn = false
     }
     
 }

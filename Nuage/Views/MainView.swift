@@ -36,7 +36,12 @@ struct MainView: View {
     
     var body: some View {
         VStack(spacing: 0) {
-            NavigationSplitView(sidebar: sidebar) {
+            let columnVisibility = Binding<NavigationSplitViewVisibility> {
+                menuCommands.isSidebarVisible ? .all : .detailOnly
+            } set: {
+                menuCommands.isSidebarVisible = ($0 != .detailOnly)
+            }
+            NavigationSplitView(columnVisibility: columnVisibility, sidebar: sidebar) {
                 NavigationStack(path: $navigationPath) {
                     root(for: sidebarSelection)
                         .navigationDestinationWithPlaybackContext(for: Track.self) { TrackDetail(track: $0) }
@@ -128,7 +133,6 @@ struct MainView: View {
                 }
             }
         }
-        .toolbar(removing: .sidebarToggle)
     }
     
     @ViewBuilder private func sidebarMenu(for detail: SidebarItem) -> some View {

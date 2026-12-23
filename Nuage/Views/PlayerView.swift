@@ -8,7 +8,9 @@
 
 import SwiftUI
 import AVKit
+import ImageIO
 import SoundCloud
+import DominantColors
 
 /// User defaults keys of the View > Speakers menu.
 let showSonosSpeakersKey = "showSonosSpeakers"
@@ -23,15 +25,24 @@ struct PlayerView: View {
     @State private var showingSonosSpeakers = false
     @AppStorage(showSonosSpeakersKey) private var showSonosSpeakers = false
     @AppStorage(showAirPlaySpeakersKey) private var showAirPlaySpeakers = true
+    @State private var artworkColors: ArtworkColors?
     
     @Environment(StreamPlayer.self) private var player
     
     private let height: CGFloat = 60
     
+    private var artworkURL: URL? {
+        player.currentStream?.artworkURL ?? player.currentStream?.user.avatarURL
+    }
+    
+    /// The color of the controls, or `nil` to use the system colors until the artwork's colors are known.
+    private var controlColor: Color? { artworkColors?.secondary }
+    
     var body: some View {
         ZStack {
-            let url = player.currentStream?.artworkURL ?? player.currentStream?.user.avatarURL
-            RemoteImage(url: url, cornerRadius: 0)
+            if artworkColors == nil {
+                RemoteImage(url: artworkURL, cornerRadius: 0)
+            }
             
             HStack {
                 Button(action: onTrackDetailTap) {
@@ -43,8 +54,10 @@ struct PlayerView: View {
                 }
                 .frame(width: 150, alignment: .leading)
                 .buttonStyle(.plain)
+                .focusable(false)
                 
-                FeedbackStack(for: player.currentStream, horizontal: false)
+                FeedbackStack(for: player.currentStream, horizontal: false, focusable: false)
+                    .controlTint(controlColor)
                 
                 Spacer()
                     .frame(width: 8)
@@ -61,18 +74,20 @@ struct PlayerView: View {
                     .frame(width: 8)
             }
             .padding(.horizontal, 8)
-            .background(.thinMaterial)
+            .background(artworkColors.map { AnyShapeStyle($0.primary) } ?? AnyShapeStyle(.thinMaterial))
         }
         .frame(height: height)
+        .task(id: artworkURL) {
+            let colors = if let artworkURL { await ArtworkColors.load(from: artworkURL) } else { ArtworkColors?.none }
+            guard !Task.isCancelled else { return }
+            withAnimation {
+                artworkColors = colors
+            }
+        }
     }
     
     @ViewBuilder private func artwork() -> some View {
-        if let track = player.currentStream {
-            RemoteImage(url: track.artworkURL ?? track.user.avatarURL, cornerRadius: 3)
-        }
-        else {
-            RemoteImage(url: nil, cornerRadius: 3)
-        }
+        RemoteImage(url: artworkURL, cornerRadius: 3)
     }
     
     @ViewBuilder private func trackDetails() -> some View {
@@ -81,8 +96,9 @@ struct PlayerView: View {
                 MarqueeText(track.user.username)
                     .bold()
                 MarqueeText(track.title)
-                    .foregroundColor(.secondary)
+                    .foregroundStyle(.secondary)
             }
+            .controlTint(controlColor, isActive: true)
         }
         else {
             Spacer()
@@ -101,7 +117,9 @@ struct PlayerView: View {
             Text(format(time: duration))
                 .font(font)
                 .frame(width: 70, alignment: .leading)
-        }, knobHeight: height/2)
+        }, knobHeight: height/2, waveformForegroundColor: controlColor, waveformBackgroundColor: controlColor?.opacity(0.2))
+        // The time labels and the knob derive their colors from the foreground style
+        .controlTint(controlColor, isActive: true)
         .id(player.currentStream?.waveformURL)
     }
     
@@ -111,18 +129,24 @@ struct PlayerView: View {
                 resizableImage(name: "backward.fill")
             }
             .buttonStyle(.borderless)
+            .focusable(false)
+            .controlTint(controlColor)
             
             Button(action: player.togglePlayback) {
                 let playStateImageName = player.isPlaying ? "pause.fill" : "play.fill"
                 resizableImage(name: playStateImageName)
             }
             .buttonStyle(.borderless)
+            .focusable(false)
+            .controlTint(controlColor)
             .keyboardShortcut(.space, modifiers: [])
             
             Button(action: player.advanceForward) {
                 resizableImage(name: "forward.fill")
             }
             .buttonStyle(.borderless)
+            .focusable(false)
+            .controlTint(controlColor)
             
             Button(action: {
                 showingVolumeControls = true
@@ -130,11 +154,12 @@ struct PlayerView: View {
                 resizableImage(name: "speaker.wave.2.fill")
             }
             .buttonStyle(.borderless)
-            .if(showingVolumeControls) { $0.foregroundColor(.primary) }
+            .focusable(false)
+            .controlTint(controlColor, isActive: showingVolumeControls)
             .popover(isPresented: $showingVolumeControls, content: volumeControls)
             
             if showAirPlaySpeakers {
-                RoutePicker(player: player.player)
+                RoutePicker(player: player.player, tint: controlColor.map(NSColor.init))
                     .frame(width: 20, height: 20)
                     .help("Output Device")
             }
@@ -144,7 +169,9 @@ struct PlayerView: View {
                     resizableImage(name: "hifispeaker.2.fill")
                 }
                 .buttonStyle(.borderless)
-                .if(showingSonosSpeakers) { $0.foregroundColor(.primary) }
+                .focusable(false)
+                // The accent color takes precedence to indicate that the playback is on a Sonos speaker
+                .controlTint(player.sonosGroup == nil ? controlColor : nil, isActive: showingSonosSpeakers)
                 .if(player.sonosGroup != nil) { $0.foregroundColor(.accentColor) }
                 .help(player.sonosGroup.map { "Playing on \($0.name)" } ?? "Sonos")
                 .popover(isPresented: $showingSonosSpeakers) { SonosSpeakerList() }
@@ -154,7 +181,8 @@ struct PlayerView: View {
                 resizableImage(name: "text.line.first.and.arrowtriangle.forward")
             }
             .buttonStyle(.borderless)
-            .if(showingQueue) { $0.foregroundColor(.primary) }
+            .focusable(false)
+            .controlTint(controlColor, isActive: showingQueue)
             .popover(isPresented: $showingQueue, content: queue)
         }
     }
@@ -367,20 +395,164 @@ private struct MarqueeContent: View {
 private struct RoutePicker: NSViewRepresentable {
     
     var player: AVPlayer
+    var tint: NSColor?
     
     func makeNSView(context: Context) -> AVRoutePickerView {
         let view = AVRoutePickerView()
         view.isRoutePickerButtonBordered = false
-        // Match the borderless SwiftUI buttons next to it, which draw in the
-        // secondary label color. The active (AirPlaying) states keep the default tint.
-        view.setRoutePickerButtonColor(.secondaryLabelColor, for: .normal)
-        view.setRoutePickerButtonColor(.labelColor, for: .normalHighlighted)
-        view.player = player
+        updateNSView(view, context: context)
         return view
     }
     
     func updateNSView(_ view: AVRoutePickerView, context: Context) {
+        // Match the borderless SwiftUI buttons next to it, which draw in the secondary label color,
+        // or in the tint when there is one. The active (AirPlaying) states keep the default tint.
+        view.setRoutePickerButtonColor(tint?.withAlphaComponent(inactiveControlOpacity) ?? .secondaryLabelColor, for: .normal)
+        view.setRoutePickerButtonColor(tint ?? .labelColor, for: .normalHighlighted)
         view.player = player
+        // Keeps the picker's button out of the key view loop, like the other controls of the player
+        for case let control as NSControl in view.subviews {
+            control.refusesFirstResponder = true
+        }
+    }
+    
+}
+
+/// The opacity of controls tinted with the artwork's color while they're inactive,
+/// mimicking the secondary label color of borderless buttons.
+private let inactiveControlOpacity: CGFloat = 0.6
+
+private extension View {
+    
+    /// Tints a control with the given color and highlights it in full color while it's active,
+    /// like the borderless buttons do with the system colors.
+    /// Applied per control rather than to the whole player since popovers inherit the foreground style.
+    @ViewBuilder func controlTint(_ color: Color?, isActive: Bool = false) -> some View {
+        if let color {
+            foregroundStyle(isActive ? color : color.opacity(inactiveControlOpacity))
+        }
+        else if isActive {
+            foregroundColor(.primary)
+        }
+        else {
+            self
+        }
+    }
+    
+}
+
+/// The colors of the player derived from a track's artwork.
+private struct ArtworkColors {
+    
+    /// The most dominant color, used as the player's background.
+    var primary: Color
+    /// The color contrasting the most with the background, used for the controls.
+    var secondary: Color
+    
+    /// The number of dominant colors to pick the controls' color from.
+    private static let candidateCount = 8
+    /// The minimum contrast ratio of active controls, as recommended by WCAG for text.
+    private static let minimumContrastRatio: CGFloat = 4.5
+    /// The minimum contrast ratio of inactive controls, as recommended by WCAG for UI components.
+    private static let minimumInactiveContrastRatio: CGFloat = 3
+    
+    /// Returns `nil` if the artwork can't be loaded.
+    static func load(from url: URL) async -> ArtworkColors? {
+        guard let (data, _) = try? await URLSession.shared.data(from: url),
+              let source = CGImageSourceCreateWithData(data as CFData, nil),
+              let image = CGImageSourceCreateImageAtIndex(source, 0, nil) else {
+            return nil
+        }
+        
+        return await Task.detached(priority: .utility) {
+            // Sorted by the number of pixels, so the first color is the most dominant one
+            let colors = (try? DominantColors.dominantColors(image: image, maxCount: candidateCount))?.compactMap(SRGBColor.init) ?? []
+            guard let background = colors.first else {
+                return nil
+            }
+            
+            let foreground = controlColor(on: background, candidates: Array(colors.dropFirst()))
+            return ArtworkColors(primary: background.color, secondary: foreground.color)
+        }.value
+    }
+    
+    /// Picks the candidate with the highest contrast to the background.
+    /// If it's still hard to read, it's lightened or darkened until it's legible.
+    private static func controlColor(on background: SRGBColor, candidates: [SRGBColor]) -> SRGBColor {
+        func isLegible(_ color: SRGBColor) -> Bool {
+            // Inactive controls are drawn translucently on top of the background
+            let inactiveColor = background.mixed(with: color, by: inactiveControlOpacity)
+            return color.contrastRatio(to: background) >= minimumContrastRatio
+                && inactiveColor.contrastRatio(to: background) >= minimumInactiveContrastRatio
+        }
+        
+        let best = candidates.max { $0.contrastRatio(to: background) < $1.contrastRatio(to: background) } ?? background
+        guard !isLegible(best) else {
+            return best
+        }
+        
+        // Either white or black reaches the contrast needed for text with any background
+        let extreme = SRGBColor.white.contrastRatio(to: background) > SRGBColor.black.contrastRatio(to: background) ? SRGBColor.white : .black
+        let steps = 20
+        for step in 1..<steps {
+            let adjusted = best.mixed(with: extreme, by: CGFloat(step)/CGFloat(steps))
+            if isLegible(adjusted) {
+                return adjusted
+            }
+        }
+        
+        return extreme
+    }
+    
+}
+
+/// A color's sRGB components, used to compute contrast ratios as defined by WCAG.
+private struct SRGBColor {
+    
+    var red: CGFloat
+    var green: CGFloat
+    var blue: CGFloat
+    
+    static let white = SRGBColor(red: 1, green: 1, blue: 1)
+    static let black = SRGBColor(red: 0, green: 0, blue: 0)
+    
+    var color: Color { Color(.sRGB, red: red, green: green, blue: blue) }
+    
+    /// The relative luminance, ranging from 0 for black to 1 for white.
+    var luminance: CGFloat {
+        func linearized(_ component: CGFloat) -> CGFloat {
+            component <= 0.04045 ? component/12.92 : pow((component + 0.055)/1.055, 2.4)
+        }
+        return 0.2126 * linearized(red) + 0.7152 * linearized(green) + 0.0722 * linearized(blue)
+    }
+    
+    init(red: CGFloat, green: CGFloat, blue: CGFloat) {
+        self.red = red
+        self.green = green
+        self.blue = blue
+    }
+    
+    init?(_ color: CGColor) {
+        guard let colorSpace = CGColorSpace(name: CGColorSpace.sRGB),
+              let components = color.converted(to: colorSpace, intent: .defaultIntent, options: nil)?.components,
+              components.count >= 3 else {
+            return nil
+        }
+        self.init(red: components[0], green: components[1], blue: components[2])
+    }
+    
+    /// Ranges from 1 for identical luminances to 21 for black on white.
+    func contrastRatio(to other: SRGBColor) -> CGFloat {
+        let lighter = max(luminance, other.luminance)
+        let darker = min(luminance, other.luminance)
+        return (lighter + 0.05)/(darker + 0.05)
+    }
+    
+    /// Interpolates towards `other`, where a `fraction` of 0 returns this color and 1 returns `other`.
+    func mixed(with other: SRGBColor, by fraction: CGFloat) -> SRGBColor {
+        SRGBColor(red: red + (other.red - red) * fraction,
+                  green: green + (other.green - green) * fraction,
+                  blue: blue + (other.blue - blue) * fraction)
     }
     
 }

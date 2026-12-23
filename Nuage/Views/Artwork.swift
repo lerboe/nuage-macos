@@ -10,6 +10,7 @@ import SwiftUI
 struct Artwork: View {
     
     private var url: URL?
+    private var isPlaying: Bool
     @State private var showingPlayButton = false
     private var onPlay: () -> ()
     
@@ -19,9 +20,10 @@ struct Artwork: View {
             
             if showingPlayButton {
                 Button(action: onPlay) {
-                    Image(systemName: "play.fill")
+                    Image(systemName: isPlaying ? "pause.fill" : "play.fill")
                         .resizable()
-                        .offset(x: 2)
+                        // Centers the triangle optically
+                        .offset(x: isPlaying ? 0 : 2)
                         .padding(12.5)
                         .frame(width: 50, height: 50)
 
@@ -36,8 +38,9 @@ struct Artwork: View {
         }
     }
     
-    init(url: URL?, onPlay: @escaping () -> ()) {
+    init(url: URL?, isPlaying: Bool = false, onPlay: @escaping () -> ()) {
         self.url = url
+        self.isPlaying = isPlaying
         self.onPlay = onPlay
     }
     

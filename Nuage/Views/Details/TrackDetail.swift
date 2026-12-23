@@ -14,10 +14,12 @@ struct TrackDetail: View {
     var track: Track
     
     @Environment(\.onPlay) private var onPlay: () -> ()
+    @Environment(StreamPlayer.self) private var player
     
     var body: some View {
         let duration = format(time: track.duration)
         let url = track.artworkURL ?? track.user.avatarURL
+        let isCurrent = player.currentStream == track
         
         VStack(alignment: .leading) {
             Text(track.title)
@@ -59,17 +61,29 @@ struct TrackDetail: View {
             }
             
             HStack(alignment: .center, spacing: 10) {
-                Artwork(url: url, onPlay: onPlay)
+                // The current track is paused and resumed instead of restarted
+                Artwork(url: url, isPlaying: isCurrent && player.isPlaying,
+                        onPlay: isCurrent ? player.togglePlayback : onPlay)
                     .frame(width: 100, height: 100)
                 
-                WaveformView(url: track.waveformURL)
-                    .foregroundColor(.secondary)
-                    .frame(height: 80)
+                Group {
+                    if isCurrent {
+                        WaveformSlider(url: track.waveformURL, value: Bindable(player).progress, in: 0...TimeInterval(track.duration),
+                                       minValueLabel: { _ in EmptyView() }, maxValueLabel: { _ in EmptyView() },
+                                       waveformBackgroundColor: .secondary)
+                    }
+                    else {
+                        WaveformView(url: track.waveformURL)
+                            .foregroundColor(.secondary)
+                    }
+                }
+                .frame(height: 80)
             }
             
             FeedbackStack(for: track)
             
-            Text(duration)
+            Text(isCurrent ? "\(format(time: player.progress)) / \(duration)" : duration)
+                .monospacedDigit()
                 .foregroundColor(Color(NSColor.secondaryLabelColor))
             Spacer()
                 .frame(height: 8)
