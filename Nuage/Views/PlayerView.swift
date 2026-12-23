@@ -54,8 +54,9 @@ struct PlayerView: View {
                 }
                 .frame(width: 150, alignment: .leading)
                 .buttonStyle(.plain)
+                .focusable(false)
                 
-                FeedbackStack(for: player.currentStream, horizontal: false)
+                FeedbackStack(for: player.currentStream, horizontal: false, focusable: false)
                     .controlTint(controlColor)
                 
                 Spacer()
@@ -128,6 +129,7 @@ struct PlayerView: View {
                 resizableImage(name: "backward.fill")
             }
             .buttonStyle(.borderless)
+            .focusable(false)
             .controlTint(controlColor)
             
             Button(action: player.togglePlayback) {
@@ -135,6 +137,7 @@ struct PlayerView: View {
                 resizableImage(name: playStateImageName)
             }
             .buttonStyle(.borderless)
+            .focusable(false)
             .controlTint(controlColor)
             .keyboardShortcut(.space, modifiers: [])
             
@@ -142,6 +145,7 @@ struct PlayerView: View {
                 resizableImage(name: "forward.fill")
             }
             .buttonStyle(.borderless)
+            .focusable(false)
             .controlTint(controlColor)
             
             Button(action: {
@@ -150,6 +154,7 @@ struct PlayerView: View {
                 resizableImage(name: "speaker.wave.2.fill")
             }
             .buttonStyle(.borderless)
+            .focusable(false)
             .controlTint(controlColor, isActive: showingVolumeControls)
             .popover(isPresented: $showingVolumeControls, content: volumeControls)
             
@@ -164,6 +169,7 @@ struct PlayerView: View {
                     resizableImage(name: "hifispeaker.2.fill")
                 }
                 .buttonStyle(.borderless)
+                .focusable(false)
                 // The accent color takes precedence to indicate that the playback is on a Sonos speaker
                 .controlTint(player.sonosGroup == nil ? controlColor : nil, isActive: showingSonosSpeakers)
                 .if(player.sonosGroup != nil) { $0.foregroundColor(.accentColor) }
@@ -175,6 +181,7 @@ struct PlayerView: View {
                 resizableImage(name: "text.line.first.and.arrowtriangle.forward")
             }
             .buttonStyle(.borderless)
+            .focusable(false)
             .controlTint(controlColor, isActive: showingQueue)
             .popover(isPresented: $showingQueue, content: queue)
         }
@@ -403,6 +410,10 @@ private struct RoutePicker: NSViewRepresentable {
         view.setRoutePickerButtonColor(tint?.withAlphaComponent(inactiveControlOpacity) ?? .secondaryLabelColor, for: .normal)
         view.setRoutePickerButtonColor(tint ?? .labelColor, for: .normalHighlighted)
         view.player = player
+        // Keeps the picker's button out of the key view loop, like the other controls of the player
+        for case let control as NSControl in view.subviews {
+            control.refusesFirstResponder = true
+        }
     }
     
 }

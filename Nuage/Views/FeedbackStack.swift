@@ -12,6 +12,7 @@ struct FeedbackStack<T: SoundCloudIdentifiable>: View {
     
     private var item: T?
     private var horizontal: Bool
+    private var focusable: Bool
     
     private var permalinkURL: URL? {
         if let track = item as? Track {
@@ -105,6 +106,7 @@ struct FeedbackStack<T: SoundCloudIdentifiable>: View {
         }
         .disabled(item == nil)
         .buttonStyle(.borderless)
+        .focusable(focusable)
     }
     
     @ViewBuilder private func repostButton() -> some View {
@@ -115,6 +117,7 @@ struct FeedbackStack<T: SoundCloudIdentifiable>: View {
             }
             .disabled(item == nil)
             .buttonStyle(.borderless)
+            .focusable(focusable)
         }
     }
     
@@ -122,17 +125,20 @@ struct FeedbackStack<T: SoundCloudIdentifiable>: View {
         if let url = permalinkURL {
             ShareLink(item: url) { Image(systemName: "square.and.arrow.up") }
                 .buttonStyle(.borderless)
+                .focusable(focusable)
         }
     }
     
-    init(for playlist: T, horizontal: Bool = true) where T: Playlist {
+    init(for playlist: T, horizontal: Bool = true, focusable: Bool = true) where T: Playlist {
         self.item = playlist
         self.horizontal = horizontal
+        self.focusable = focusable
     }
     
-    init(for track: T?, horizontal: Bool = true) where T == Track {
+    init(for track: T?, horizontal: Bool = true, focusable: Bool = true) where T == Track {
         self.item = track
         self.horizontal = horizontal
+        self.focusable = focusable
     }
     
 }
