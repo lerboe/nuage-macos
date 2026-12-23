@@ -43,6 +43,11 @@ struct UserDetail: View {
             
             HStack(spacing: 40) {
                 button(for: .stream)
+                button(for: .popularTracks)
+                button(for: .tracks)
+                button(for: .albums)
+                button(for: .playlists)
+                button(for: .reposts)
                 button(for: .likes)
                 button(for: .following)
                 button(for: .followers)
@@ -100,9 +105,20 @@ struct UserDetail: View {
     @ViewBuilder private func stream(for selection: Tab) -> some View {
         switch selection {
         case .stream: PostList(for: { try await SoundCloud.shared.get(.stream(of: user)) })
+        case .popularTracks: TrackList(for: { try await SoundCloud.shared.get(.topTracks(of: user)) })
+        case .tracks: TrackList(for: { try await SoundCloud.shared.get(.tracks(of: user)) })
+        case .albums: playlistList(for: { try await SoundCloud.shared.get(.albums(of: user)) })
+        case .playlists: playlistList(for: { try await SoundCloud.shared.get(.playlists(of: user)) })
+        case .reposts: PostList(for: { try await SoundCloud.shared.get(.reposts(of: user)) })
         case .likes: TrackList(for: { try await SoundCloud.shared.get(.trackLikes(of: user)) })
         case .following: UserGrid(for: { try await SoundCloud.shared.get(.followings(of: user)) })
         case .followers: UserGrid(for: { try await SoundCloud.shared.get(.followers(of: user)) })
+        }
+    }
+    
+    private func playlistList(for firstPage: @escaping () async throws -> Page<UserPlaylist>) -> some View {
+        InfiniteList(source: .page(firstPage)) { playlist in
+            PlaylistRow(playlist: playlist)
         }
     }
     
@@ -112,6 +128,11 @@ extension UserDetail {
     
     enum Tab: String {
         case stream
+        case popularTracks = "popular tracks"
+        case tracks
+        case albums
+        case playlists
+        case reposts
         case likes
         case following
         case followers
