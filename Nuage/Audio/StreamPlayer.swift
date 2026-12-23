@@ -32,7 +32,6 @@ private struct SonosPlayback: Codable {
     var trackID: String
     /// The path of the URI the speaker plays the track from.
     var uriPath: String
-    var isRelayed: Bool
 }
 
 @MainActor
@@ -321,46 +320,31 @@ final class StreamPlayer {
         streamTask?.cancel()
         streamTask = Task { [weak self] in
             do {
-                // If SoundCloud is linked in the Sonos app, the speaker streams the track itself without this Mac
-                if let account = await session.soundCloudAccount(),
-                   let uri = account.trackURI(forTrackID: track.id) {
-                    guard !Task.isCancelled, self?.sonosSession === session else { return }
+                // The speaker streams the track through the SoundCloud service linked in the Sonos app
+                let info = StreamPlayer.sonosInfo(for: track)
+                if await session.loadFromSoundCloud(trackID: track.id, info: info, at: position) {
+                    guard let self = self, !Task.isCancelled, self.sonosSession === session else { return }
 
-                    let info = StreamPlayer.sonosInfo(for: track)
-                    let metadata = account.metadata(forTrackID: track.id, title: info.title, artist: info.artist, artworkURL: info.artworkURL)
-                    if await session.loadFromMusicService(trackID: track.id, info: info, uri: uri, metadata: metadata, at: position) {
-                        guard let self = self, !Task.isCancelled, self.sonosSession === session else { return }
-
+                    if let uri = session.currentURI {
                         let uriPath = URLComponents(url: uri, resolvingAgainstBaseURL: false)?.percentEncodedPath ?? ""
-                        self.remember(SonosPlayback(trackID: track.id, uriPath: uriPath, isRelayed: false), of: track, on: session.group)
-                        self.updateNowPlayingInfo()
-                        return
+                        self.remember(SonosPlayback(trackID: track.id, uriPath: uriPath), of: track, on: session.group)
                     }
-                    guard !Task.isCancelled, self?.sonosSession === session else { return }
+                    self.updateNowPlayingInfo()
+                    return
                 }
+                guard !Task.isCancelled, self?.sonosSession === session else { return }
 
-                // The URL is resolved right before playing since it expires
+                // Otherwise the speaker can only stream progressive files, it can't play HLS streams.
+                // The URL is resolved right before playing since it expires.
                 let url = try await track.audioFileURL()
-
-                // Sonos speakers can't play HLS streams, this Mac relays them instead
-                let source: SonosSource
-                if url.pathExtension == "m3u8" {
-                    source = try await SonosRelay.shared.source(playlistURL: url,
-                                                                resolvePlaylistURL: { try await track.audioFileURL() },
-                                                                reachableFrom: session.group.coordinatorURL)
-                }
-                else {
-                    source = .file(url)
+                guard url.pathExtension != "m3u8" else {
+                    throw SonosPlaybackError("The track is only available as an HLS stream. Link SoundCloud in the Sonos app to play it on Sonos.")
                 }
                 guard let self = self, !Task.isCancelled, self.sonosSession === session else { return }
 
-                session.load(trackID: track.id, info: StreamPlayer.sonosInfo(for: track), source: source, at: position)
+                session.load(trackID: track.id, info: info, source: .file(url), at: position)
                 if let uri = session.currentURI {
-                    var isRelayed = false
-                    if case .relay = source {
-                        isRelayed = true
-                    }
-                    self.remember(SonosPlayback(trackID: track.id, uriPath: uri.path, isRelayed: isRelayed), of: track, on: session.group)
+                    self.remember(SonosPlayback(trackID: track.id, uriPath: uri.path), of: track, on: session.group)
                 }
                 self.updateNowPlayingInfo()
             }
@@ -414,7 +398,7 @@ final class StreamPlayer {
             guard let state = try? await client.transportState(),
                   state == .playing || state == .transitioning,
                   let info = try? await client.positionInfo(),
-                  let (trackID, isRelayed) = StreamPlayer.soundCloudTrack(playingFrom: info.trackURI, playback: playbacks[group.id]) else { continue }
+                  let trackID = StreamPlayer.soundCloudTrackID(playingFrom: info.trackURI, playback: playbacks[group.id]) else { continue }
 
             // Prefers the cache, the track is only loaded if it wasn't cached
             var tracks = try? await cached { try await SoundCloud.shared.get(.tracks([trackID])) }
@@ -426,25 +410,25 @@ final class StreamPlayer {
             // The user might have started playing something in the meantime
             guard queue.isEmpty, sonosSession == nil else { return }
 
-            adopt(track, playingAt: info.position, from: info.trackURI, isRelayed: isRelayed, on: group)
+            adopt(track, playingAt: info.position, from: info.trackURI, on: group)
             return
         }
     }
 
     /// Returns the ID of the SoundCloud track a speaker plays from `uri`, either one sent by Nuage or by the Sonos SoundCloud service.
-    private static func soundCloudTrack(playingFrom uri: String, playback: SonosPlayback?) -> (id: String, isRelayed: Bool)? {
+    private static func soundCloudTrackID(playingFrom uri: String, playback: SonosPlayback?) -> String? {
         if let playback = playback, !playback.uriPath.isEmpty, uri.contains(playback.uriPath) {
-            return (playback.trackID, playback.isRelayed)
+            return playback.trackID
         }
 
         // The Sonos SoundCloud service (sid 160) plays URIs like `x-sonosapi-hls-static:track-%3esoundcloud%3atracks%3a123456?sid=160`
         guard uri.contains("sid=160"),
               let range = uri.range(of: #"tracks?%3a\d+"#, options: [.regularExpression, .caseInsensitive]) else { return nil }
-        return (String(uri[range].drop { !$0.isNumber }), false)
+        return String(uri[range].drop { !$0.isNumber })
     }
 
     /// Continues showing `track`, which the speakers of `group` play from `uri` at `position`.
-    private func adopt(_ track: Track, playingAt position: TimeInterval, from uri: String, isRelayed: Bool, on group: SonosGroup) {
+    private func adopt(_ track: Track, playingAt position: TimeInterval, from uri: String, on group: SonosGroup) {
         let session = startSonosSession(on: group)
 
         queue = [track]
@@ -452,11 +436,7 @@ final class StreamPlayer {
         currentStreamIndex = 0
         setProgressWithoutSeeking(position)
 
-        if isRelayed {
-            // The relay stopped together with the previous launch, the speaker has to request the stream again
-            load(track, on: session, at: position)
-        }
-        else if let url = URL(string: uri) {
+        if let url = URL(string: uri) {
             isPlaying = true
             session.adopt(trackID: track.id, info: StreamPlayer.sonosInfo(for: track), uri: url)
         }

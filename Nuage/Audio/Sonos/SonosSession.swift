@@ -7,6 +7,27 @@
 
 import Foundation
 
+/// Where a Sonos speaker gets the audio of a track from.
+enum SonosSource: Sendable {
+
+    /// The speaker streams the file itself.
+    case file(URL)
+
+    /// The speaker streams the track through the SoundCloud service linked in the Sonos app.
+    case soundCloud(trackID: String)
+
+}
+
+struct SonosPlaybackError: Error, CustomStringConvertible {
+
+    var description: String
+
+    init(_ description: String) {
+        self.description = description
+    }
+
+}
+
 /// Controls playback on a Sonos group. The speakers stream the audio themselves,
 /// the session sends them the tracks and polls their state.
 @MainActor
@@ -40,12 +61,9 @@ final class SonosSession {
     /// Whether the speaker started playing the current track, so that a stop means it ended.
     private var didStartCurrentTrack = false
 
-    /// A relayed stream starts at this position, the speaker reports its position relative to it.
-    private var positionOffset: TimeInterval = 0
     /// Whether the user wants the speaker to play, as opposed to being paused.
     private var wantsPlayback = false
-    /// The track restarts at this position once resumed, e.g. after a relayed stream was seeked
-    /// while paused or the speaker lost its connection.
+    /// The track restarts at this position once resumed, e.g. after the speaker lost its connection.
     private var pendingRestartPosition: TimeInterval?
     /// The last position the speaker reported for the current track.
     private var lastPosition: TimeInterval = 0
@@ -85,11 +103,8 @@ final class SonosSession {
     func adopt(trackID: String, info: TrackInfo, uri: URL) {
         currentTrackID = trackID
         currentTrack = info
-        // Only HTTP URIs can be handed to the speaker again, others (like the ones of the Sonos
-        // SoundCloud service) need metadata that only the Sonos app knows
-        currentSource = (uri.scheme == "http" || uri.scheme == "https") ? .file(uri) : nil
+        currentSource = (uri.scheme == "http" || uri.scheme == "https") ? .file(uri) : .soundCloud(trackID: trackID)
         currentURI = uri
-        positionOffset = 0
         streamDuration = 0
         pendingRestartPosition = nil
         wantsPlayback = true
@@ -97,59 +112,16 @@ final class SonosSession {
     }
 
     /// Hands the current track to the speaker again, starting at `position`.
-    /// Relayed streams can't be seeked, they're requested from `position` instead.
     private func restart(at position: TimeInterval) {
         lastPosition = position
         streamDuration = 0
 
-        switch currentSource {
-        case .file(let url)?:
-            positionOffset = 0
-            start(url, metadata: metadata(for: url, mimeType: "audio/mpeg"), seekingTo: position)
-        case let .relay(mimeType, duration, url)?:
-            positionOffset = position
-            streamDuration = duration
-            let uri = url(position)
-            start(uri, metadata: metadata(for: uri, mimeType: mimeType), seekingTo: nil)
-        case let .musicService(uri, metadata)?:
-            positionOffset = 0
-            startFromQueue(uri, metadata: metadata, seekingTo: position)
-        case nil:
-            break
-        }
-    }
-
-    private func metadata(for uri: URL, mimeType: String) -> String {
-        guard let info = currentTrack else { return "" }
-
-        return SonosClient.metadata(title: info.title,
-                                    artist: info.artist,
-                                    artworkURL: info.artworkURL,
-                                    duration: info.duration,
-                                    uri: uri,
-                                    mimeType: mimeType)
-    }
-
-    private func start(_ url: URL, metadata: String, seekingTo position: TimeInterval?) {
-        currentURI = url
-        didStartCurrentTrack = false
-
-        perform("load") { client in
-            try await client.setTransportURI(url, metadata: metadata)
-            try await client.play()
-            if let position = position, position >= 1 {
-                try await client.seek(to: position)
-            }
-        }
-    }
-
-    private func startFromQueue(_ uri: URL, metadata: String, seekingTo position: TimeInterval) {
+        guard let (uri, metadata) = currentSource.flatMap(transportURIAndMetadata(for:)) else { return }
         currentURI = uri
         didStartCurrentTrack = false
 
-        let coordinatorID = group.id
-        perform("loadFromQueue") { client in
-            try await client.replaceQueue(with: uri, metadata: metadata, coordinatorID: coordinatorID)
+        perform("load") { client in
+            try await client.setTransportURI(uri, metadata: metadata)
             try await client.play()
             if position >= 1 {
                 try await client.seek(to: position)
@@ -157,53 +129,54 @@ final class SonosSession {
         }
     }
 
-    // MARK: - Music Services
-
-    /// The SoundCloud account linked in the Sonos app, looked up once per session.
-    private var soundCloudAccountTask: Task<SonosMusicServiceAccount?, Never>?
-    /// The direct playback is given up after repeated failures, e.g. if the account was guessed wrong.
-    private var musicServiceFailures = 0
-
-    func soundCloudAccount() async -> SonosMusicServiceAccount? {
-        guard musicServiceFailures < 2 else { return nil }
-
-        if soundCloudAccountTask == nil {
-            let client = client
-            soundCloudAccountTask = Task {
-                do {
-                    return try await client.soundCloudAccount()
-                }
-                catch {
-                    print("Failed to look up the Sonos SoundCloud account: \(error)")
-                    return nil
-                }
-            }
+    /// The URI the speaker plays `source` from, and the metadata that makes it show the track's details.
+    private func transportURIAndMetadata(for source: SonosSource) -> (URL, String)? {
+        let uri: URL
+        let protocolInfo: String
+        switch source {
+        case .file(let url):
+            uri = url
+            protocolInfo = "http-get:*:audio/mpeg:*"
+        case .soundCloud(let trackID):
+            guard let url = SonosClient.soundCloudURI(forTrackID: trackID) else { return nil }
+            uri = url
+            protocolInfo = SonosClient.soundCloudProtocolInfo
         }
 
-        return await soundCloudAccountTask?.value
+        guard let info = currentTrack else { return (uri, "") }
+        let metadata = SonosClient.metadata(title: info.title,
+                                            artist: info.artist,
+                                            artworkURL: info.artworkURL,
+                                            duration: info.duration,
+                                            uri: uri,
+                                            protocolInfo: protocolInfo)
+        return (uri, metadata)
     }
 
-    /// Plays a track through a music service linked in the Sonos app and waits until the speaker plays it.
-    /// Returns false if the speaker can't play it, the track should then be played from another source.
-    func loadFromMusicService(trackID: String, info: TrackInfo, uri: URL, metadata: String, at position: TimeInterval) async -> Bool {
+    // MARK: - SoundCloud
+
+    /// Plays a track through the SoundCloud service linked in the Sonos app and waits until the speaker plays it.
+    /// The speaker picks the linked account itself. Returns false if it can't play the track, e.g. because
+    /// no SoundCloud account is linked. The track should then be played from another source.
+    func loadFromSoundCloud(trackID: String, info: TrackInfo, at position: TimeInterval) async -> Bool {
         currentTrackID = trackID
         currentTrack = info
-        currentSource = .musicService(uri: uri, metadata: metadata)
-        currentURI = uri
+        currentSource = .soundCloud(trackID: trackID)
         wantsPlayback = true
         pendingRestartPosition = nil
         didStartCurrentTrack = false
         lastPosition = position
-        positionOffset = 0
         streamDuration = 0
 
-        let coordinatorID = group.id
+        guard let (uri, metadata) = transportURIAndMetadata(for: .soundCloud(trackID: trackID)) else { return false }
+        currentURI = uri
+
         do {
-            try await performAndWait("loadFromMusicService") { client in
-                try await client.replaceQueue(with: uri, metadata: metadata, coordinatorID: coordinatorID)
+            try await performAndWait("loadFromSoundCloud") { client in
+                try await client.setTransportURI(uri, metadata: metadata)
                 try await client.play()
 
-                // The speaker might only notice that it can't play the track while loading it
+                // The speaker only notices that it can't play the track while loading it
                 for _ in 0..<20 {
                     try await Task.sleep(for: .milliseconds(500))
                     switch try await client.transportState() {
@@ -213,20 +186,16 @@ final class SonosSession {
                         }
                         return
                     case .stopped?, .noMedia?:
-                        throw HLSError("The speaker stopped while loading the track")
+                        throw SonosPlaybackError("The speaker stopped while loading the track")
                     default:
                         continue
                     }
                 }
-                throw HLSError("The speaker didn't start playing the track")
+                throw SonosPlaybackError("The speaker didn't start playing the track")
             }
-
-            musicServiceFailures = 0
-            print("Playing through the Sonos SoundCloud service")
             return true
         }
         catch {
-            musicServiceFailures += 1
             print("Sonos can't play the track through its SoundCloud service: \(error)")
             return false
         }
@@ -263,11 +232,8 @@ final class SonosSession {
         lastPosition = position
 
         // A track that has to be restarted anyway just starts at the new position
-        if pendingRestartPosition != nil || (isRelayed && !wantsPlayback) {
+        if pendingRestartPosition != nil {
             pendingRestartPosition = position
-        }
-        else if isRelayed {
-            restart(at: position)
         }
         else {
             perform("seek") { try await $0.seek(to: position) }
@@ -386,7 +352,7 @@ final class SonosSession {
             didStartCurrentTrack = false
             wantsPlayback = false
 
-            // Stopping well before the end means the speaker lost the stream, e.g. its connection to the relay.
+            // Stopping well before the end means the speaker lost the stream.
             // The track is then paused where it stopped, instead of skipping to the next one.
             let duration = streamDuration
             if duration > 0 && lastPosition < duration - 10 {
@@ -396,39 +362,23 @@ final class SonosSession {
                 return
             }
 
-            // Playing a finished relayed stream again has to request it from the start
-            if case .relay? = currentSource {
-                pendingRestartPosition = 0
-            }
             onEvent?(.trackDidFinish)
             return
         }
 
         let isPlaying = isPlayingCurrentTrack && (currentState == .playing || currentState == .transitioning)
-        let position = pendingRestartPosition ?? (currentInfo.position + positionOffset)
+        let position = pendingRestartPosition ?? currentInfo.position
         // A stopped speaker reports 0, which isn't where the track was left off
         if isPlayingCurrentTrack && pendingRestartPosition == nil && currentState != .stopped {
             lastPosition = position
-            // Files report their length, relayed streams know it from their playlist
-            if currentInfo.duration > 0, !isRelayed {
+            // Files report their length, SoundCloud service tracks don't
+            if currentInfo.duration > 0 {
                 streamDuration = currentInfo.duration
-            }
-            if case .relay? = currentSource, let uri = currentURI {
-                // Lets the relay continue from here if the speaker requests the stream again
-                Task { await SonosRelay.shared.setPlaybackPosition(position, forStreamAt: uri) }
             }
         }
         onEvent?(.status(isPlaying: isPlaying,
                          position: isPlayingCurrentTrack ? position : nil,
                          volume: Float(currentVolume) / 100))
-    }
-
-
-    private var isRelayed: Bool {
-        if case .relay? = currentSource {
-            return true
-        }
-        return false
     }
 
     /// The speaker might report the URI in a slightly different form, so only its path is compared.
