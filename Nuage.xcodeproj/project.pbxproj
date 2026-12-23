@@ -39,6 +39,7 @@
 		498286F825969AE800147DBE /* Introspect in Frameworks */ = {isa = PBXBuildFile; productRef = 498286F725969AE800147DBE /* Introspect */; };
 		4988D84625A1C62E0092BAFF /* UserDetail.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4988D84525A1C62E0092BAFF /* UserDetail.swift */; };
 		498C72F32A790AF300AA1AAF /* StatsStack.swift in Sources */ = {isa = PBXBuildFile; fileRef = 498C72F22A790AF300AA1AAF /* StatsStack.swift */; };
+		A23E0F2102ED7D290D78B155 /* TagLabel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4A5F017C907982596EC4DC8B /* TagLabel.swift */; };
 		4998E12125CADC8300EB986F /* Artwork.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4998E12025CADC8300EB986F /* Artwork.swift */; };
 		4999998D25B0886700F42D9B /* WaveformView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4999998C25B0886700F42D9B /* WaveformView.swift */; };
 		49A89C032A5EA1B70019648F /* Likes.json in Resources */ = {isa = PBXBuildFile; fileRef = 49A89C022A5EA12D0019648F /* Likes.json */; };
@@ -92,6 +93,7 @@
 		4980FD2225CD6333004640D5 /* InfiniteGrid.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InfiniteGrid.swift; sourceTree = "<group>"; };
 		4988D84525A1C62E0092BAFF /* UserDetail.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UserDetail.swift; sourceTree = "<group>"; };
 		498C72F22A790AF300AA1AAF /* StatsStack.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StatsStack.swift; sourceTree = "<group>"; };
+		4A5F017C907982596EC4DC8B /* TagLabel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TagLabel.swift; sourceTree = "<group>"; };
 		4998E12025CADC8300EB986F /* Artwork.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Artwork.swift; sourceTree = "<group>"; };
 		4999998C25B0886700F42D9B /* WaveformView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WaveformView.swift; sourceTree = "<group>"; };
 		49A89C022A5EA12D0019648F /* Likes.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = Likes.json; sourceTree = "<group>"; };
@@ -256,6 +258,7 @@
 				D15C0BE200000001000000DC /* DiscoverView.swift */,
 				493AB3542A6E668C00E20656 /* FeedbackStack.swift */,
 				498C72F22A790AF300AA1AAF /* StatsStack.swift */,
+				4A5F017C907982596EC4DC8B /* TagLabel.swift */,
 				49FEEBDE2A5B56C9002C8865 /* TouchBar.swift */,
 				494C4DC330A644000048660A /* SonosSpeakerList.swift */,
 			);
@@ -423,6 +426,7 @@
 				4999998D25B0886700F42D9B /* WaveformView.swift in Sources */,
 				49332BAE25961A3B0034A161 /* PlaylistRow.swift in Sources */,
 				498C72F32A790AF300AA1AAF /* StatsStack.swift in Sources */,
+				A23E0F2102ED7D290D78B155 /* TagLabel.swift in Sources */,
 				4969F41E257CFB100048E29B /* Preview.swift in Sources */,
 				4980FD2325CD6333004640D5 /* InfiniteGrid.swift in Sources */,
 				4964297B25DFCF04008AFBD5 /* CommentList.swift in Sources */,

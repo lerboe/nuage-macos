@@ -37,6 +37,22 @@ struct TrackDetail: View {
                 }
                 .buttonStyle(.plain)
                 
+                Group {
+                    if let genre = track.genre, !genre.isEmpty {
+                        Text("· \(genre)")
+                    }
+                    Text("· ") + Text(track.displayDate, format: .relative(presentation: .named))
+                }
+                .foregroundColor(.secondary)
+                .font(.title2)
+                
+                if track.isHD {
+                    Text("HD")
+                        .font(.caption.bold())
+                        .padding(.horizontal, 4)
+                        .background(.quaternary, in: RoundedRectangle(cornerRadius: 3))
+                }
+                
                 Spacer()
                     .frame(width: 16)
                 
@@ -78,6 +94,20 @@ struct TrackDetail: View {
                 .header {
                     if let description = track.description {
                         Text(description.withAttributedLinks())
+                    }
+                    if !track.tags.isEmpty {
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack {
+                                ForEach(track.tags, id: \.self, content: TagLabel.init)
+                            }
+                        }
+                    }
+                    if track.commentCount > 0 {
+                        Text("^[\(track.commentCount) comment](inflect: true)")
+                            .font(.headline)
+                            .padding(.top, 16)
+                            .padding(.bottom, 8)
+                        Divider()
                     }
                 }
         }

@@ -58,6 +58,16 @@ struct TrackRow: View {
                         .lineLimit(3)
                 }
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            
+            // Like on SoundCloud, lists only show the genre, the tags are on the detail page
+            VStack(alignment: .trailing) {
+                Text(track.displayDate, format: .relative(presentation: .named))
+                    .foregroundColor(.secondary)
+                if let genre = track.genre, !genre.isEmpty {
+                    TagLabel(genre)
+                }
+            }
         }
     }
 
